@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weather App</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: Arial, sans-serif; background: #6ea8fe; min-height: 100vh; padding: 20px; color: #222; }
+  .container { max-width: 700px; margin: 0 auto; }
+  h1 { text-align: center; color: #fff; }
+  .search-box { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+  .search-wrap { position: relative; }
+  input { padding: 9px 12px; width: 220px; border: 1px solid #999; border-radius: 4px; font-size: 15px; }
+  button { padding: 9px 18px; border: none; border-radius: 4px; background: #0066cc; color: #fff; font-size: 15px; cursor: pointer; }
+  button:hover { background: #0052a3; }
+  .suggestions { position: absolute; top: 42px; left: 0; width: 100%; background: #fff; border: 1px solid #ccc; z-index: 10; }
+  .suggestions div { padding: 8px 10px; font-size: 13px; cursor: pointer; border-bottom: 1px solid #eee; }
+  .suggestions div:last-child { border-bottom: none; }
+  .suggestions div:hover { background: #e8f0fe; }
+  .suggestions .s-name { font-weight: bold; }
+  .suggestions .s-region { color: #666; font-size: 11px; }
+  #status { text-align: center; color: #fff; font-size: 16px; padding: 30px; }
+  .hidden { display: none; }
+  .card { background: #fff; border: 1px solid #ddd; padding: 18px; margin-bottom: 16px; }
+  .card h3 { margin-top: 0; font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 8px; }
+  .current-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+  .location h2 { margin: 0; font-size: 22px; }
+  .location p { margin: 4px 0 0; color: #666; font-size: 14px; }
+  .temp-display { text-align: right; }
+  .temp-display img { width: 50px; vertical-align: middle; }
+  .temp-display .temp { font-size: 42px; font-weight: bold; color: #0066cc; }
+  .condition-text { font-size: 15px; margin-top: -6px; }
+  .extra-info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 18px; text-align: center; }
+  .extra-info div { background: #f2f2f2; padding: 10px 5px; }
+  .extra-info .label { font-size: 12px; color: #666; }
+  .extra-info .value { font-size: 16px; font-weight: bold; margin-top: 3px; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .sun-row { display: flex; justify-content: space-around; margin-top: 15px; }
+  .sun-row div { text-align: center; }
+  .sun-row .icon { font-size: 24px; }
+  .sun-row .time { font-weight: bold; margin-top: 4px; }
+  .sun-row .label { font-size: 12px; color: #666; }
+  .aqi-number { font-size: 30px; font-weight: bold; }
+  .aqi-tag { display: inline-block; padding: 2px 8px; font-size: 12px; font-weight: bold; color: #fff; margin-left: 8px; }
+  .aqi-desc { font-size: 13px; color: #666; margin-top: 10px; }
+  .forecast-row { display: flex; overflow-x: auto; gap: 10px; padding-top: 10px; }
+  .day-box { flex: 0 0 88px; background: #f2f2f2; text-align: center; padding: 10px 6px; }
+  .day-box.today { border: 2px solid #0066cc; }
+  .day-box .day-name { font-weight: bold; font-size: 13px; }
+  .day-box .day-date { font-size: 11px; color: #666; margin-bottom: 5px; }
+  .day-box img { width: 38px; }
+  .day-box .hilo { font-size: 13px; font-weight: bold; margin-top: 4px; }
+  .day-box .hilo .low { color: #666; font-weight: normal; }
+  .day-box .rain { font-size: 11px; color: #0066cc; margin-top: 4px; }
+  footer { text-align: center; color: #eee; font-size: 12px; margin-top: 15px; }
+  @media (max-width: 600px) {
+    .two-col { grid-template-columns: 1fr; }
+    .extra-info { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🌤 Weather App</h1>
+
+  <div class="search-box">
+    <div class="search-wrap">
+      <input id="cityInput" placeholder="Search for a city..." autocomplete="off">
+      <div class="suggestions hidden" id="suggestions"></div>
+    </div>
+    <button id="searchBtn">Search</button>
+  </div>
+
+  <div id="status">🔍 Search for a city above to see its weather</div>
+
+  <div id="app" class="hidden">
+    <div class="card">
+      <div class="current-top">
+        <div class="location">
+          <h2 id="placeName">--</h2>
+          <p id="regionName">--</p>
+          <p id="localTime">--</p>
+        </div>
+        <div class="temp-display">
+          <img id="condIcon" src="" alt="">
+          <div class="temp" id="tempBig">--°C</div>
+          <div class="condition-text" id="condText">--</div>
+        </div>
+      </div>
+      <div class="extra-info">
+        <div><div class="label">Feels Like</div><div class="value" id="feelsLike">--</div></div>
+        <div><div class="label">Humidity</div><div class="value" id="humidity">--</div></div>
+        <div><div class="label">Wind</div><div class="value" id="wind">--</div></div>
+        <div><div class="label">UV Index</div><div class="value" id="uv">--</div></div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3>Sunrise & Sunset</h3>
+        <div class="sun-row">
+          <div><div class="icon">🌅</div><div class="time" id="sunriseT">--</div><div class="label">Sunrise</div></div>
+          <div><div class="icon">🌇</div><div class="time" id="sunsetT">--</div><div class="label">Sunset</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Air Quality (US EPA)</h3>
+        <div><span class="aqi-number" id="aqiNum">--</span><span class="aqi-tag" id="aqiBadge">--</span></div>
+        <div class="aqi-desc" id="aqiDesc">--</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 id="forecastTitle">10-Day Forecast</h3>
+      <div class="forecast-row" id="forecastScroll"></div>
+    </div>
+  </div>
+
+  <footer>Weather data from WeatherAPI.com</footer>
+</div>
+
+<script>
+const API_KEY = "135e54cdfba84c058d9175901262407";
+const FORECAST_DAYS = 10; // free plans usually cap this at 3 - shows however many come back
+
+const el = id => document.getElementById(id);
+const statusBox = el("status"), app = el("app"), suggestionsBox = el("suggestions"), input = el("cityInput");
+
+const AQI_LEVELS = {
+  1: ["Good", "#00b894", "Air quality is satisfactory with little to no risk."],
+  2: ["Moderate", "#fdcb6e", "Acceptable air quality, but sensitive people should be a bit careful."],
+  3: ["Unhealthy (SG)", "#e17055", "Sensitive groups may start to feel effects."],
+  4: ["Unhealthy", "#d63031", "Everyone may begin to notice health effects."],
+  5: ["Very Unhealthy", "#a55eea", "Health alert - everyone may be affected more seriously."],
+  6: ["Hazardous", "#6c5ce7", "Emergency conditions, entire population likely affected."]
+};
+
+function setStatus(msg, isError) {
+  statusBox.classList.remove("hidden");
+  app.classList.add("hidden");
+  statusBox.style.color = isError ? "#ffe0e0" : "#fff";
+  statusBox.textContent = msg;
+}
+
+function fmtLocalTime(str) {
+  if (!str) return "--";
+  return new Date(str.replace(" ", "T")).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+}
+
+async function apiGet(path, params) {
+  const url = `https://api.weatherapi.com/v1/${path}?key=${API_KEY}&${params}`;
+  const res = await fetch(url);
+  return res.json();
+}
+
+function renderCurrent(data) {
+  const { location: loc, current: cur, forecast } = data;
+  const astro = forecast.forecastday[0].astro;
+
+  el("placeName").textContent = loc.name;
+  el("regionName").textContent = (loc.region ? loc.region + ", " : "") + loc.country;
+  el("localTime").textContent = fmtLocalTime(loc.localtime);
+  el("condIcon").src = "https:" + cur.condition.icon;
+  el("condIcon").alt = cur.condition.text;
+  el("tempBig").textContent = Math.round(cur.temp_c) + "°C";
+  el("condText").textContent = cur.condition.text;
+  el("feelsLike").textContent = Math.round(cur.feelslike_c) + "°C";
+  el("humidity").textContent = cur.humidity + "%";
+  el("wind").textContent = cur.wind_kph + " km/h";
+  el("uv").textContent = cur.uv;
+  el("sunriseT").textContent = astro.sunrise;
+  el("sunsetT").textContent = astro.sunset;
+
+  const idx = cur.air_quality && cur.air_quality["us-epa-index"];
+  const [label, color, desc] = AQI_LEVELS[idx] || ["N/A", "#b2bec3", "Air quality data not available."];
+  el("aqiNum").textContent = idx || "--";
+  el("aqiBadge").textContent = label;
+  el("aqiBadge").style.backgroundColor = color;
+  el("aqiDesc").textContent = desc;
+}
+
+function renderForecast(data) {
+  const days = data.forecast.forecastday;
+  el("forecastTitle").textContent = days.length + "-Day Forecast";
+  const scroll = el("forecastScroll");
+  scroll.innerHTML = days.map((d, i) => {
+    const date = new Date(d.date + "T00:00:00");
+    const dayName = i === 0 ? "Today" : date.toLocaleDateString(undefined, { weekday: "short" });
+    const dayDate = date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    return `<div class="day-box${i === 0 ? " today" : ""}">
+      <div class="day-name">${dayName}</div>
+      <div class="day-date">${dayDate}</div>
+      <img src="https:${d.day.condition.icon}" alt="${d.day.condition.text}">
+      <div class="hilo">${Math.round(d.day.maxtemp_c)}° <span class="low">${Math.round(d.day.mintemp_c)}°</span></div>
+      <div class="rain">💧 ${d.day.daily_chance_of_rain}%</div>
+    </div>`;
+  }).join("");
+}
+
+// query: city name OR "lat,lon" (lat,lon guarantees the exact place, no name ambiguity)
+async function loadWeather(query) {
+  setStatus("Loading weather...", false);
+  try {
+    const data = await apiGet("forecast.json", `q=${encodeURIComponent(query)}&days=${FORECAST_DAYS}&aqi=yes&alerts=no`);
+    if (data.error) return setStatus(data.error.message || "City not found. Try again.", true);
+    renderCurrent(data);
+    renderForecast(data);
+    statusBox.classList.add("hidden");
+    app.classList.remove("hidden");
+  } catch (err) {
+    console.error(err);
+    setStatus("Something went wrong. Please check your connection.", true);
+  }
+}
+
+// resolves a typed name to its top matching place, then loads by coordinates
+async function resolveAndLoad(text) {
+  setStatus("Loading weather...", false);
+  try {
+    const results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    if (!Array.isArray(results) || !results.length) return setStatus("City not found. Try again.", true);
+    const best = results[0];
+    loadWeather(`${best.lat},${best.lon}`);
+  } catch (err) {
+    console.error(err);
+    setStatus("Something went wrong. Please check your connection.", true);
+  }
+}
+
+let debounceTimer;
+input.addEventListener("input", () => {
+  const text = input.value.trim();
+  clearTimeout(debounceTimer);
+  if (text.length < 2) return suggestionsBox.classList.add("hidden");
+
+  debounceTimer = setTimeout(async () => {
+    const results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    suggestionsBox.innerHTML = "";
+    if (!Array.isArray(results) || !results.length) return suggestionsBox.classList.add("hidden");
+
+    results.slice(0, 6).forEach(place => {
+      const item = document.createElement("div");
+      item.innerHTML = `<div class="s-name">${place.name}</div><div class="s-region">${place.region ? place.region + ", " : ""}${place.country}</div>`;
+      item.addEventListener("click", () => {
+        input.value = `${place.name}, ${place.country}`;
+        suggestionsBox.classList.add("hidden");
+        loadWeather(`${place.lat},${place.lon}`);
+      });
+      suggestionsBox.appendChild(item);
+    });
+    suggestionsBox.classList.remove("hidden");
+  }, 350);
+});
+
+document.addEventListener("click", e => {
+  if (!e.target.closest(".search-wrap")) suggestionsBox.classList.add("hidden");
+});
+
+function triggerSearch() {
+  const city = input.value.trim();
+  suggestionsBox.classList.add("hidden");
+  if (city) resolveAndLoad(city);
+}
+el("searchBtn").addEventListener("click", triggerSearch);
+input.addEventListener("keydown", e => e.key === "Enter" && triggerSearch());
+
+// app opens on the lobby (search screen) - nothing loads until the user searches
+</script>
+</body>
+</html>
