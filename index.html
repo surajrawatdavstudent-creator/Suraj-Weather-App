@@ -10,6 +10,11 @@
   .container { max-width: 700px; margin: 0 auto; }
   h1 { text-align: center; color: #fff; }
   .search-box { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+  .api-settings { max-width: 320px; margin: 0 auto 16px; }
+  .api-settings label { display: block; font-weight: bold; margin-bottom: 6px; }
+  .api-settings input { width: 100%; }
+  .api-settings a { color: #102f5a; }
+  .api-settings p { margin: 6px 0 0; font-size: 14px; }
   .search-wrap { position: relative; }
   input { padding: 9px 12px; width: 220px; border: 1px solid #999; border-radius: 4px; font-size: 15px; }
   button { padding: 9px 18px; border: none; border-radius: 4px; background: #0066cc; color: #fff; font-size: 15px; cursor: pointer; }
@@ -64,15 +69,20 @@
 <div class="container">
   <h1>🌤 Weather App</h1>
 
+  <div class="api-settings">
+    <label for="apiKey">WeatherAPI key</label>
+    <input id="apiKey" type="password" autocomplete="off" spellcheck="false">
+    <p>Use a key from your <a href="https://www.weatherapi.com/">WeatherAPI account</a>. This page does not save it.</p>
+  </div>
   <div class="search-box">
     <div class="search-wrap">
-      <input id="cityInput" placeholder="Search for a city..." autocomplete="off">
+      <input id="cityInput" aria-label="City" placeholder="Search for a city..." autocomplete="off">
       <div class="suggestions hidden" id="suggestions"></div>
     </div>
     <button id="searchBtn">Search</button>
   </div>
 
-  <div id="status">🔍 Search for a city above to see its weather</div>
+  <div id="status" role="status">Enter a WeatherAPI key and search for a city.</div>
 
   <div id="app" class="hidden">
     <div class="card">
@@ -121,7 +131,7 @@
 </div>
 
 <script>
-const API_KEY = "135e54cdfba84c058d9175901262407";
+const apiKey = document.getElementById("apiKey");
 const FORECAST_DAYS = 10; // free plans usually cap this at 3 - shows however many come back
 
 const el = id => document.getElementById(id);
@@ -149,9 +159,16 @@ function fmtLocalTime(str) {
 }
 
 async function apiGet(path, params) {
-  const url = `https://api.weatherapi.com/v1/${path}?key=${API_KEY}&${params}`;
-  const res = await fetch(url);
-  return res.json();
+  const url = new URL(`https://api.weatherapi.com/v1/${path}`);
+  url.search = params;
+  url.searchParams.set("key", apiKey.value.trim());
+  const response = await fetch(url);
+  const data = await response.json();
+  if (!response.ok) {
+    const message = data.error?.message || "WeatherAPI could not complete the request.";
+    return { error: { message } };
+  }
+  return data;
 }
 
 function renderCurrent(data) {
@@ -219,6 +236,7 @@ async function resolveAndLoad(text) {
   setStatus("Loading weather...", false);
   try {
     const results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    if (results.error) return setStatus(results.error.message, true);
     if (!Array.isArray(results) || !results.length) return setStatus("City not found. Try again.", true);
     const best = results[0];
     loadWeather(`${best.lat},${best.lon}`);
@@ -232,10 +250,17 @@ let debounceTimer;
 input.addEventListener("input", () => {
   const text = input.value.trim();
   clearTimeout(debounceTimer);
-  if (text.length < 2) return suggestionsBox.classList.add("hidden");
+  if (text.length < 2 || !apiKey.value.trim()) return suggestionsBox.classList.add("hidden");
 
   debounceTimer = setTimeout(async () => {
-    const results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    let results;
+    try {
+      results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    } catch {
+      suggestionsBox.classList.add("hidden");
+      return;
+    }
+    if (input.value.trim() !== text) return;
     suggestionsBox.innerHTML = "";
     if (!Array.isArray(results) || !results.length) return suggestionsBox.classList.add("hidden");
 
@@ -258,6 +283,12 @@ document.addEventListener("click", e => {
 });
 
 function triggerSearch() {
+  if (!apiKey.value.trim()) {
+    setStatus("Enter a WeatherAPI key before searching.", true);
+    apiKey.focus();
+    return;
+  }
+  clearTimeout(debounceTimer);
   const city = input.value.trim();
   suggestionsBox.classList.add("hidden");
   if (city) resolveAndLoad(city);
