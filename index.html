@@ -26,6 +26,8 @@
   .suggestions .s-name { font-weight: bold; }
   .suggestions .s-region { color: #666; font-size: 11px; }
   #status { text-align: center; color: #fff; font-size: 16px; padding: 30px; }
+  .sample-control { text-align: center; margin: -6px 0 0; }
+  .sample-note { background: #fff2ce; color: #4d3700; padding: 10px 14px; border-radius: 4px; }
   .hidden { display: none; }
   .card { background: #fff; border: 1px solid #ddd; padding: 18px; margin-bottom: 16px; }
   .card h3 { margin-top: 0; font-size: 15px; border-bottom: 1px solid #ddd; padding-bottom: 8px; }
@@ -82,7 +84,9 @@
     <button id="searchBtn">Search</button>
   </div>
 
-  <div id="status" role="status">Enter a WeatherAPI key and search for a city.</div>
+  <p class="sample-control"><button id="sampleBtn" type="button">Try sample weather</button></p>
+  <div id="status" role="status">Search with your own key or try the sample without one.</div>
+  <p id="sampleNote" class="sample-note hidden" role="status">Sample weather · illustrative values only</p>
 
   <div id="app" class="hidden">
     <div class="card">
@@ -147,6 +151,7 @@ const AQI_LEVELS = {
 };
 
 function setStatus(msg, isError) {
+  el("sampleNote").classList.add("hidden");
   statusBox.classList.remove("hidden");
   app.classList.add("hidden");
   statusBox.style.color = isError ? "#ffe0e0" : "#fff";
@@ -171,6 +176,10 @@ async function apiGet(path, params) {
   return data;
 }
 
+function iconSource(icon) {
+  return icon === "media/sample-weather.svg" ? icon : "https:" + icon;
+}
+
 function renderCurrent(data) {
   const { location: loc, current: cur, forecast } = data;
   const astro = forecast.forecastday[0].astro;
@@ -178,7 +187,7 @@ function renderCurrent(data) {
   el("placeName").textContent = loc.name;
   el("regionName").textContent = (loc.region ? loc.region + ", " : "") + loc.country;
   el("localTime").textContent = fmtLocalTime(loc.localtime);
-  el("condIcon").src = "https:" + cur.condition.icon;
+  el("condIcon").src = iconSource(cur.condition.icon);
   el("condIcon").alt = cur.condition.text;
   el("tempBig").textContent = Math.round(cur.temp_c) + "°C";
   el("condText").textContent = cur.condition.text;
@@ -208,24 +217,55 @@ function renderForecast(data) {
     return `<div class="day-box${i === 0 ? " today" : ""}">
       <div class="day-name">${dayName}</div>
       <div class="day-date">${dayDate}</div>
-      <img src="https:${d.day.condition.icon}" alt="${d.day.condition.text}">
+      <img src="${iconSource(d.day.condition.icon)}" alt="${d.day.condition.text}">
       <div class="hilo">${Math.round(d.day.maxtemp_c)}° <span class="low">${Math.round(d.day.mintemp_c)}°</span></div>
       <div class="rain">💧 ${d.day.daily_chance_of_rain}%</div>
     </div>`;
   }).join("");
 }
 
-// query: city name OR "lat,lon" (lat,lon guarantees the exact place, no name ambiguity)
+function showWeather(data, isSample) {
+  renderCurrent(data);
+  renderForecast(data);
+  statusBox.classList.add("hidden");
+  app.classList.remove("hidden");
+  el("sampleNote").classList.toggle("hidden", !isSample);
+}
+
+let weatherRequest = 0;
+
+function showSample() {
+  weatherRequest += 1;
+  clearTimeout(debounceTimer);
+  suggestionsBox.classList.add("hidden");
+  const condition = { text: "Partly cloudy", icon: "media/sample-weather.svg" };
+  const astro = { sunrise: "06:52 AM", sunset: "05:16 PM" };
+  const forecastday = [
+    { date: "2026-11-29", high: 23, low: 12, rain: 10 },
+    { date: "2026-11-30", high: 22, low: 11, rain: 20 },
+    { date: "2026-12-01", high: 21, low: 10, rain: 15 }
+  ].map(({ date, high, low, rain }) => ({
+    date, astro, day: { condition, maxtemp_c: high, mintemp_c: low, daily_chance_of_rain: rain }
+  }));
+
+  showWeather({
+    location: { name: "Sample City", localtime: "2026-11-29 10:30", country: "Demo" },
+    current: { condition, temp_c: 21, feelslike_c: 20, humidity: 58, wind_kph: 12, uv: 3, air_quality: { "us-epa-index": 2 } },
+    forecast: { forecastday }
+  }, true);
+}
+
+// Query by city name or by coordinates.
 async function loadWeather(query) {
+  const request = ++weatherRequest;
   setStatus("Loading weather...", false);
   try {
     const data = await apiGet("forecast.json", `q=${encodeURIComponent(query)}&days=${FORECAST_DAYS}&aqi=yes&alerts=no`);
+    if (request !== weatherRequest) return;
     if (data.error) return setStatus(data.error.message || "City not found. Try again.", true);
-    renderCurrent(data);
-    renderForecast(data);
-    statusBox.classList.add("hidden");
-    app.classList.remove("hidden");
+    showWeather(data, false);
   } catch (err) {
+    if (request !== weatherRequest) return;
     console.error(err);
     setStatus("Something went wrong. Please check your connection.", true);
   }
@@ -233,14 +273,17 @@ async function loadWeather(query) {
 
 // resolves a typed name to its top matching place, then loads by coordinates
 async function resolveAndLoad(text) {
+  const request = ++weatherRequest;
   setStatus("Loading weather...", false);
   try {
     const results = await apiGet("search.json", `q=${encodeURIComponent(text)}`);
+    if (request !== weatherRequest) return;
     if (results.error) return setStatus(results.error.message, true);
     if (!Array.isArray(results) || !results.length) return setStatus("City not found. Try again.", true);
     const best = results[0];
     loadWeather(`${best.lat},${best.lon}`);
   } catch (err) {
+    if (request !== weatherRequest) return;
     console.error(err);
     setStatus("Something went wrong. Please check your connection.", true);
   }
@@ -252,6 +295,7 @@ input.addEventListener("input", () => {
   clearTimeout(debounceTimer);
   if (text.length < 2 || !apiKey.value.trim()) return suggestionsBox.classList.add("hidden");
 
+  const request = weatherRequest;
   debounceTimer = setTimeout(async () => {
     let results;
     try {
@@ -260,7 +304,7 @@ input.addEventListener("input", () => {
       suggestionsBox.classList.add("hidden");
       return;
     }
-    if (input.value.trim() !== text) return;
+    if (request !== weatherRequest || input.value.trim() !== text) return;
     suggestionsBox.innerHTML = "";
     if (!Array.isArray(results) || !results.length) return suggestionsBox.classList.add("hidden");
 
@@ -293,6 +337,7 @@ function triggerSearch() {
   suggestionsBox.classList.add("hidden");
   if (city) resolveAndLoad(city);
 }
+el("sampleBtn").addEventListener("click", showSample);
 el("searchBtn").addEventListener("click", triggerSearch);
 input.addEventListener("keydown", e => e.key === "Enter" && triggerSearch());
 
